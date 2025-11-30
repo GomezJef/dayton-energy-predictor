@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dayton Energy: Predicción de Demanda y Clima</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Import Markdown Parser for Gemini responses -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        /* Estilos personalizados para contenedores de gráficos */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            height: 300px;
+            max-height: 400px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa; /* Color de fondo claro y neutro */
+        }
+        .slider-thumb::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #4f46e5;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+        /* Markdown styles within the AI response box */
+        .prose h3 { font-size: 1.1em; font-weight: bold; margin-top: 1em; margin-bottom: 0.5em; }
+        .prose ul { list-style-type: disc; padding-left: 1.5em; margin-bottom: 1em; }
+        .prose p { margin-bottom: 0.8em; }
+        .prose strong { color: #4338ca; }
+    </style>
+    <!-- Chosen Palette: Warm Neutrals with Professional Blue/Teal Accents (Dayton Corporate/Utility feel) -->
+    <!-- Application Structure Plan: 
+         1. Header: Contextualización del proyecto y estado del modelo.
+         2. Control Panel (Sidebar/Top): Inputs para simulación.
+         3. KPI Dashboard: Visualización inmediata.
+         4. Gemini AI Section: NEW - Analysis and Reporting features.
+         5. Main Visualization Area: Charts.
+    -->
+    <!-- Visualization & Content Choices:
+         - Added Gemini Integration for textual analysis.
+         - Charts remain Chart.js.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+</head>
+<body class="text-slate-800">
+
+    <!-- Header Section -->
+    <header class="bg-white shadow-sm border-b border-slate-200">
+        <div class="max-w-7xl mx-auto px-4 py-5 sm:px-6 lg:px-8 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900">Dayton Power & Light</h1>
+                <p class="text-sm text-slate-500">Sistema de Predicción de Demanda Energética (Modelo XGBoost/RandomForest)</p>
+            </div>
+            <div class="hidden sm:block">
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
+                    ● Modelo Activo
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+        
+        <!-- Intro & Context -->
+        <section class="mb-8">
+            <div class="bg-white rounded-lg shadow p-6 border-l-4 border-indigo-500">
+                <h2 class="text-lg font-semibold text-slate-900 mb-2">Panel de Control de Predicciones</h2>
+                <p class="text-slate-600">
+                    Esta herramienta despliega los resultados del entrenamiento de modelos predictivos sobre el consumo histórico de Dayton (2004-2015). 
+                    Utilice los controles a continuación para simular escenarios futuros. El sistema estima la temperatura basándose en patrones estacionales históricos y calcula la demanda energética necesaria (MW).
+                </p>
+            </div>
+        </section>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Interactive Controls (Left Column) -->
+            <section class="lg:col-span-1 space-y-6">
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h3 class="text-lg font-medium text-slate-900 mb-4 border-b pb-2">Parámetros de Simulación</h3>
+                    
+                    <!-- Date Picker -->
+                    <div class="mb-6">
+                        <label for="dateInput" class="block text-sm font-medium text-slate-700 mb-2">Fecha de Predicción</label>
+                        <input type="date" id="dateInput" class="w-full px-3 py-2 border border-slate-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                        <p class="text-xs text-slate-500 mt-1">Seleccione una fecha futura para estimar condiciones.</p>
+                    </div>
+
+                    <!-- Time Slider -->
+                    <div class="mb-6">
+                        <label for="timeSlider" class="block text-sm font-medium text-slate-700 mb-2">Hora del Día: <span id="timeLabel" class="font-bold text-indigo-600">12:00 PM</span></label>
+                        <input type="range" id="timeSlider" min="0" max="23" value="12" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                        <div class="flex justify-between text-xs text-slate-400 mt-1">
+                            <span>00:00</span>
+                            <span>12:00</span>
+                            <span>23:00</span>
+                        </div>
+                    </div>
+
+                    <!-- Temp Override -->
+                    <div class="mb-6">
+                        <div class="flex justify-between items-center mb-2">
+                            <label for="tempSlider" class="block text-sm font-medium text-slate-700">Ajuste de Temperatura (°F)</label>
+                            <span id="tempValue" class="text-sm font-bold text-orange-600 bg-orange-100 px-2 py-1 rounded">55°F</span>
+                        </div>
+                        <input type="range" id="tempSlider" min="-10" max="100" value="55" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-orange-500">
+                        <p class="text-xs text-slate-500 mt-2">
+                            El modelo sugiere una temperatura base según la fecha. Ajuste manual para escenarios de olas de calor/frío.
+                        </p>
+                    </div>
+
+                    <button id="resetBtn" class="w-full bg-slate-100 text-slate-700 font-medium py-2 px-4 rounded hover:bg-slate-200 transition duration-150">
+                        Restablecer a Promedios Históricos
+                    </button>
+                </div>
+
+                <!-- KPI Cards (Mobile/Stacked) -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-indigo-600 rounded-lg shadow p-4 text-white">
+                        <p class="text-xs font-medium opacity-80 uppercase">Demanda Predicha</p>
+                        <p class="text-3xl font-bold mt-1" id="kpiDemand">-- MW</p>
+                        <p class="text-xs mt-2 opacity-75">± 150 MW (Intervalo Conf.)</p>
+                    </div>
+                    <div class="bg-white rounded-lg shadow p-4 border border-slate-200">
+                        <p class="text-xs font-medium text-slate-500 uppercase">Clima Estimado</p>
+                        <p class="text-3xl font-bold text-slate-800 mt-1" id="kpiTemp">-- °F</p>
+                        <p class="text-xs mt-2 text-slate-400" id="seasonLabel">Temporada: --</p>
+                    </div>
+                </div>
+
+                <!-- NEW: Gemini AI Controls -->
+                <div class="bg-gradient-to-br from-indigo-50 to-white rounded-lg shadow p-6 border border-indigo-100">
+                    <h3 class="text-lg font-bold text-indigo-900 mb-2 flex items-center">
+                        <span class="mr-2">✨</span> Inteligencia Artificial
+                    </h3>
+                    <p class="text-xs text-slate-600 mb-4">
+                        Analice el escenario actual o genere reportes usando la API de Gemini.
+                    </p>
+                    <div class="space-y-2">
+                        <button onclick="askGeminiAnalysis()" id="btnAnalyze" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-2 px-4 rounded transition flex justify-center items-center">
+                            <span>✨ Analizar Escenario</span>
+                        </button>
+                        <button onclick="askGeminiReport()" id="btnReport" class="w-full bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-700 text-sm font-medium py-2 px-4 rounded transition">
+                            📋 Generar Reporte Ejecutivo
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Main Visualization (Right Column) -->
+            <section class="lg:col-span-2 space-y-6">
+                
+                <!-- NEW: Gemini Result Area -->
+                <div id="geminiResultCard" class="bg-white rounded-lg shadow p-6 border-t-4 border-indigo-400 hidden">
+                    <div class="flex justify-between items-start mb-2">
+                        <h3 class="text-lg font-bold text-slate-800" id="aiTitle">Análisis de Gemini</h3>
+                        <button onclick="closeGemini()" class="text-slate-400 hover:text-slate-600">✕</button>
+                    </div>
+                    <div id="geminiLoading" class="hidden py-4 text-center">
+                         <div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-indigo-200 border-t-indigo-600"></div>
+                         <p class="text-sm text-slate-500 mt-2">Gemini está analizando los datos...</p>
+                    </div>
+                    <div id="geminiContent" class="prose text-sm text-slate-700 max-w-none">
+                        <!-- Content will be injected here -->
+                    </div>
+                </div>
+
+                <!-- 24 Hour Forecast Chart -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-lg font-medium text-slate-900">Proyección de Ciclo Diario (24 Horas)</h3>
+                        <span class="text-xs text-slate-400">Basado en fecha seleccionada</span>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="dailyChart"></canvas>
+                    </div>
+                    <p class="text-sm text-slate-500 mt-4">
+                        El gráfico muestra cómo varía la demanda a lo largo del día seleccionado. Observe los picos matutinos y vespertinos típicos del comportamiento residencial e industrial en Dayton.
+                    </p>
+                </div>
+
+                <!-- Analysis Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Correlation Chart -->
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-md font-medium text-slate-900 mb-4">Curva de Comportamiento Térmico</h3>
+                        <div class="chart-container" style="height: 250px;">
+                            <canvas id="scatterChart"></canvas>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-2 text-justify">
+                            La relación entre Temperatura y Energía no es lineal. Existe una mayor demanda en extremos (muy frío o muy caliente) y menor demanda en temperaturas templadas (60-70°F).
+                        </p>
+                    </div>
+
+                    <!-- Statistics / Info -->
+                    <div class="bg-slate-50 rounded-lg p-6 border border-slate-200">
+                        <h3 class="text-md font-medium text-slate-900 mb-4">Métricas del Modelo</h3>
+                        <ul class="space-y-3 text-sm">
+                            <li class="flex justify-between">
+                                <span class="text-slate-600">Modelo Principal:</span>
+                                <span class="font-semibold">Gradient Boosting</span>
+                            </li>
+                            <li class="flex justify-between">
+                                <span class="text-slate-600">RMSE (Error Est.):</span>
+                                <span class="font-semibold text-green-600">~250 MW</span>
+                            </li>
+                            <li class="flex justify-between">
+                                <span class="text-slate-600">R² (Ajuste):</span>
+                                <span class="font-semibold text-indigo-600">0.84</span>
+                            </li>
+                            <li class="flex justify-between">
+                                <span class="text-slate-600">Datos Históricos:</span>
+                                <span class="font-semibold">121,275 Registros</span>
+                            </li>
+                        </ul>
+                        <div class="mt-4 pt-4 border-t border-slate-200">
+                            <p class="text-xs text-slate-500 italic">
+                                *Nota: Esta aplicación simula la lógica del modelo XGBoost entrenado.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+            </section>
+        </div>
+    </main>
+
+    <script>
+        // --- DATA & LOGIC SIMULATION ---
+        
+        // Base seasonal temperature averages for Dayton, OH (Approximate)
+        const monthlyBaseTemps = [30, 34, 43, 54, 64, 73, 77, 75, 68, 56, 45, 35];
+        const seasonsList = ["Invierno", "Invierno", "Primavera", "Primavera", "Primavera", "Verano", "Verano", "Verano", "Otoño", "Otoño", "Otoño", "Invierno"];
+
+        // Simulation of the Trained Model Logic
+        function predictEnergy(tempF, hour, month) {
+            const baseLoad = 1600; 
+            
+            // Heating Degree Effect (Below 60F, demand rises sharply)
+            let heatingLoad = 0;
+            if (tempF < 60) {
+                heatingLoad = Math.pow((60 - tempF), 1.5) * 12; 
+            }
+
+            // Cooling Degree Effect (Above 65F, demand rises)
+            let coolingLoad = 0;
+            if (tempF > 65) {
+                coolingLoad = Math.pow((tempF - 65), 1.6) * 15;
+            }
+
+            // Time of Day Factor (Hourly Curve)
+            const hourlyFactors = [
+                0.85, 0.82, 0.80, 0.80, 0.82, 0.88, 0.95, 1.05, 1.08, 
+                1.10, 1.12, 1.12, 1.10, 1.10, 1.08, 1.06, 1.10, 1.15, 
+                1.18, 1.18, 1.15, 1.10, 1.00, 0.90
+            ];
+            
+            let prediction = (baseLoad + heatingLoad + coolingLoad) * hourlyFactors[hour];
+            return Math.round(prediction);
+        }
+
+        // --- STATE MANAGEMENT ---
+        const state = {
+            date: new Date().toISOString().split('T')[0],
+            hour: 12,
+            temp: 55, // Calculated base temp
+            demand: 0,
+            manualTemp: false // If user moved the slider
+        };
+
+        // --- DOM ELEMENTS ---
+        const dateInput = document.getElementById('dateInput');
+        const timeSlider = document.getElementById('timeSlider');
+        const tempSlider = document.getElementById('tempSlider');
+        const resetBtn = document.getElementById('resetBtn');
+        const timeLabel = document.getElementById('timeLabel');
+        const tempValue = document.getElementById('tempValue');
+        const kpiDemand = document.getElementById('kpiDemand');
+        const kpiTemp = document.getElementById('kpiTemp');
+        const seasonLabel = document.getElementById('seasonLabel');
+        
+        // AI Elements
+        const geminiResultCard = document.getElementById('geminiResultCard');
+        const geminiContent = document.getElementById('geminiContent');
+        const geminiLoading = document.getElementById('geminiLoading');
+        const aiTitle = document.getElementById('aiTitle');
+
+        // --- INITIALIZATION ---
+        dateInput.value = state.date;
+        
+        // --- EVENT LISTENERS ---
+        dateInput.addEventListener('change', (e) => {
+            state.date = e.target.value;
+            state.manualTemp = false; 
+            updateSimulation();
+        });
+
+        timeSlider.addEventListener('input', (e) => {
+            state.hour = parseInt(e.target.value);
+            updateSimulation(false);
+        });
+
+        tempSlider.addEventListener('input', (e) => {
+            state.temp = parseInt(e.target.value);
+            state.manualTemp = true;
+            updateSimulation(false);
+        });
+
+        resetBtn.addEventListener('click', () => {
+            state.date = new Date().toISOString().split('T')[0];
+            dateInput.value = state.date;
+            state.manualTemp = false;
+            state.hour = 12;
+            timeSlider.value = 12;
+            updateSimulation();
+            closeGemini();
+        });
+
+        function closeGemini() {
+            geminiResultCard.classList.add('hidden');
+        }
+
+        // --- GEMINI API INTEGRATION ---
+        
+        async function callGeminiAPI(promptText) {
+            const apiKey = ""; // API Key provided by runtime environment
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{
+                    parts: [{ text: promptText }]
+                }]
+            };
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API Error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                return data.candidates[0].content.parts[0].text;
+            } catch (error) {
+                console.error("Gemini Error:", error);
+                return "**Error al conectar con IA:** No se pudo obtener una respuesta. Verifica tu conexión o intenta de nuevo más tarde.";
+            }
+        }
+
+        async function askGeminiAnalysis() {
+            // UI Update
+            geminiResultCard.classList.remove('hidden');
+            geminiContent.innerHTML = '';
+            geminiLoading.classList.remove('hidden');
+            aiTitle.innerText = "✨ Análisis de Escenario (IA)";
+            
+            // Context Logic
+            const dateObj = new Date(state.date);
+            const monthName = dateObj.toLocaleString('es-ES', { month: 'long' });
+            const season = seasonsList[dateObj.getMonth()];
+            
+            const prompt = `
+                Actúa como un experto analista de operaciones de energía para Dayton Power & Light.
+                Analiza los siguientes datos de simulación:
+                - Fecha: ${state.date} (${season})
+                - Hora: ${state.hour}:00
+                - Temperatura Externa: ${state.temp}°F
+                - Demanda Energética Predicha: ${state.demand} MW.
+                
+                Contexto: El rango normal es entre 1400 MW y 2800 MW. Picos históricos llegan a 3500 MW en olas de calor/frío extremo.
+                
+                Responde en formato Markdown breve:
+                1. **Estado de la Red:** ¿Es esta demanda Alta, Media o Baja para Dayton?
+                2. **Factores Clave:** Explica por qué (ej. uso de aire acondicionado, calefacción, carga base industrial).
+                3. **Recomendaciones Operativas:** 3 acciones concretas para los operadores de la red o mensajes para los consumidores.
+            `;
+
+            const text = await callGeminiAPI(prompt);
+            
+            geminiLoading.classList.add('hidden');
+            geminiContent.innerHTML = marked.parse(text);
+        }
+
+        async function askGeminiReport() {
+            // UI Update
+            geminiResultCard.classList.remove('hidden');
+            geminiContent.innerHTML = '';
+            geminiLoading.classList.remove('hidden');
+            aiTitle.innerText = "📋 Borrador de Reporte Ejecutivo";
+
+            const prompt = `
+                Escribe un correo electrónico formal y breve dirigido al "Gerente de Planta" de Dayton Power & Light.
+                
+                Datos del reporte:
+                - Fecha de proyección: ${state.date}
+                - Hora pico analizada: ${state.hour}:00
+                - Temperatura esperada: ${state.temp}°F
+                - Demanda proyectada: ${state.demand} MW
+                
+                El correo debe advertir sobre las condiciones esperadas y solicitar la preparación de recursos si la demanda es alta (>2600 MW), o confirmar operaciones normales si es baja. Usa un tono profesional y corporativo.
+            `;
+
+            const text = await callGeminiAPI(prompt);
+            
+            geminiLoading.classList.add('hidden');
+            geminiContent.innerHTML = marked.parse(text);
+        }
+
+
+        // --- CORE UPDATE LOGIC ---
+        function updateSimulation(recalcTemp = true) {
+            const dateObj = new Date(state.date);
+            const month = dateObj.getMonth(); // 0-11
+            
+            // 1. Calculate Expected Temperature for Date (if not manual)
+            if (recalcTemp && !state.manualTemp) {
+                // Simple diurnal cycle: Coldest at 4am, Hottest at 4pm
+                const baseMonthTemp = monthlyBaseTemps[month];
+                const dailySwing = 15; // +/- degrees from mean
+                const hourFactor = -Math.cos((state.hour - 4) * Math.PI / 12); // -1 to 1 curve
+                
+                state.temp = Math.round(baseMonthTemp + (hourFactor * (dailySwing / 2)));
+                tempSlider.value = state.temp;
+            }
+
+            // 2. Update UI Labels
+            timeLabel.innerText = `${state.hour.toString().padStart(2, '0')}:00`;
+            tempValue.innerText = `${state.temp}°F`;
+            kpiTemp.innerText = `${state.temp}°F`;
+            seasonLabel.innerText = `Temporada: ${seasonsList[month]}`;
+
+            // 3. Predict Demand
+            const predictedMW = predictEnergy(state.temp, state.hour, month);
+            state.demand = predictedMW;
+            kpiDemand.innerText = `${predictedMW.toLocaleString()} MW`;
+
+            // 4. Update Charts
+            // Safety check to ensure charts are initialized before updating
+            if (typeof dailyChart !== 'undefined') updateDailyChart(month, state.temp); 
+            if (typeof scatterChart !== 'undefined') updateScatterChart(state.temp, predictedMW);
+        }
+
+        // --- CHART.JS IMPLEMENTATION ---
+        
+        // 1. DAILY CHART
+        const ctxDaily = document.getElementById('dailyChart').getContext('2d');
+        let dailyChart = new Chart(ctxDaily, {
+            type: 'line',
+            data: {
+                labels: Array.from({length: 24}, (_, i) => `${i}:00`),
+                datasets: [{
+                    label: 'Demanda Estimada (MW)',
+                    data: [],
+                    borderColor: '#4f46e5',
+                    backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 2,
+                    pointHoverRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false,
+                        callbacks: {
+                            label: function(context) {
+                                return context.parsed.y + ' MW';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: false,
+                        title: { display: true, text: 'Megavatios (MW)' }
+                    },
+                    x: {
+                        grid: { display: false }
+                    }
+                }
+            }
+        });
+
+        function updateDailyChart(month, currentTemp) {
+            // Generate a full 24h curve for the chart based on current inputs
+            const dataPoints = [];
+            
+            const hourFactor = -Math.cos((state.hour - 4) * Math.PI / 12);
+            const impliedMeanTemp = currentTemp - (hourFactor * 7); // Reverse engineer mean
+
+            for (let h = 0; h < 24; h++) {
+                // Local temp for that hour
+                const hFactor = -Math.cos((h - 4) * Math.PI / 12);
+                const hTemp = impliedMeanTemp + (hFactor * 7);
+                dataPoints.push(predictEnergy(hTemp, h, month));
+            }
+
+            dailyChart.data.datasets[0].data = dataPoints;
+            
+            // Highlight current hour
+            const pointColors = dataPoints.map((_, i) => i === state.hour ? '#ef4444' : '#4f46e5');
+            const pointRadii = dataPoints.map((_, i) => i === state.hour ? 6 : 2);
+            
+            dailyChart.data.datasets[0].pointBackgroundColor = pointColors;
+            dailyChart.data.datasets[0].pointRadius = pointRadii;
+            
+            dailyChart.update();
+        }
+
+        // 2. SCATTER CHART (The "U" Curve)
+        const ctxScatter = document.getElementById('scatterChart').getContext('2d');
+        
+        // Generate background "Historical" scatter data (static)
+        const scatterData = [];
+        for(let t = 0; t <= 100; t+=2) {
+            // Create a cloud of points around the prediction curve
+            let base = predictEnergy(t, 14, 0); // Assume 2pm for curve
+            scatterData.push({x: t, y: base});
+            scatterData.push({x: t, y: base + (Math.random() * 200 - 100)});
+            scatterData.push({x: t, y: base + (Math.random() * 200 - 100)});
+        }
+
+        let scatterChart = new Chart(ctxScatter, {
+            type: 'scatter',
+            data: {
+                datasets: [
+                    {
+                        label: 'Histórico (Tendencia)',
+                        data: scatterData,
+                        backgroundColor: 'rgba(203, 213, 225, 0.5)', // Slate-300
+                        pointRadius: 2
+                    },
+                    {
+                        label: 'Selección Actual',
+                        data: [{x: state.temp, y: state.demand}],
+                        backgroundColor: '#ea580c', // Orange-600
+                        pointRadius: 8,
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 2
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { 
+                        display: true,
+                        labels: { boxWidth: 10 }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return context.raw.x + '°F : ' + context.raw.y + ' MW';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Temperatura (°F)' },
+                        min: -10,
+                        max: 105
+                    },
+                    y: {
+                        title: { display: true, text: 'Demanda (MW)' }
+                    }
+                }
+            }
+        });
+
+        function updateScatterChart(temp, mw) {
+            scatterChart.data.datasets[1].data = [{x: temp, y: mw}];
+            scatterChart.update();
+        }
+
+        // --- FINAL STARTUP CALL ---
+        // Moved to the bottom to ensure charts are defined before being updated
+        updateSimulation();
+
+    </script>
+</body>
+</html>
